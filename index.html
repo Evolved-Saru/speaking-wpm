@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スピーキングWPM計測</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, encouraging forest — a coach's stopwatch on a mossy desk
+   IDEA: a speaking meter / stopwatch face
+   PICTURE: big live timer + WPM readout, with the transcript under it
+   COLOUR and TYPE: white ground, black ink, concrete panels, one safety-yellow live element; Hanken Grotesk + Noto Sans JP
+   LAYOUT: tool at top, result card with copy button, history below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121a15);--ink:light-dark(#1a1f1c,#eef3ee);--mut:light-dark(#56615a,#a9b8ad);--pan:light-dark(#f1f7ef,#1b2a20);--line:light-dark(#cfe3c8,#2f4a38);--deep:light-dark(#1f4a32,#2f6b48);--acc:light-dark(#b9e3a6,#8fd17a);--accInk:#11301d;--rec:#c2462f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:860px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0 0 20px;text-align:center;color:var(--deep)}
+h2{font-size:20px;margin:0 0 12px;color:var(--deep)}
+.sub{color:var(--mut);margin:0 0 24px;font-size:15px}
+button{font:inherit;cursor:pointer;border-radius:10px;min-height:44px;padding:0 18px;border:1.5px solid var(--ink);background:transparent;color:var(--ink)}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.meter{border:2px solid var(--deep);border-radius:20px;padding:clamp(22px,4vw,36px) clamp(14px,3vw,32px);text-align:center}
+#go{width:96px;height:96px;border-radius:50%;padding:0;border:0;background:var(--deep);color:#fff;display:inline-grid;place-items:center;box-shadow:0 6px 18px light-dark(#1f4a3240,#0006);transition:transform .15s}
+#go:hover{transform:scale(1.05)}
+#go svg{width:40px;height:40px}
+#go.on{background:var(--rec);animation:pulse 1.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #c2462f66}70%{box-shadow:0 0 0 18px #c2462f00}100%{box-shadow:0 0 0 0 #c2462f00}}
+.hint2{margin:12px 0 22px;font-weight:700;color:var(--mut);font-size:15px}
+.stats{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.pill{min-width:min(150px,28vw);padding:12px 14px;border-radius:999px;background:var(--pan);border:1.5px solid var(--line)}
+.pill .lab{font-size:12px;font-weight:700;color:var(--mut);margin:0}
+.pill .v{font-size:clamp(26px,5vw,34px);font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.wpm{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.pill.wpm .lab{color:var(--accInk)}
+.badge{display:inline-block;margin-top:18px;max-width:100%;font-weight:700;font-size:clamp(17px,3vw,22px);padding:8px 18px;border-radius:999px;background:var(--bg);border:2px solid var(--line)}
+.badge.yay{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+.badge.big{background:var(--deep);color:#fff;border-color:var(--deep);font-size:clamp(19px,3.4vw,26px)}
+.badge.pop{animation:pop .6s ease}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+.stat{font-size:14px;color:var(--mut);min-height:1.6em;margin-top:10px}
+.stat.err{color:var(--rec)}
+#rs{margin-top:14px;min-height:36px;font-size:14px;padding:0 14px;border-color:var(--line);color:var(--mut)}
+</style>
+<h1>スピーキングWPM計測</h1>
+
+<section class="meter" aria-live="polite">
+  <button id="go" type="button" aria-label="録音スタート"></button>
+  <p class="hint2" id="gl">マイクを押してスタート</p>
+  <div class="stats">
+    <div class="pill"><p class="lab">時間</p><div class="v" id="tm">0:00</div></div>
+    <div class="pill"><p class="lab">単語数</p><div class="v" id="wc">0</div></div>
+    <div class="pill wpm"><p class="lab">WPM</p><div class="v" id="wp">0</div></div>
+  </div>
+  <div class="badge" id="bd" hidden></div>
+  <div class="stat" id="st"></div>
+  <button id="rs" type="button">リセット</button>
+</section>
+
+<style>
+.box{margin-top:28px}
+textarea{width:100%;min-height:150px;font-size:16px;line-height:1.6;font-family:inherit;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+.live{color:var(--mut);font-style:italic;min-height:1.6em;margin:6px 0 0;font-size:15px}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px}
+.row label{font-size:15px;display:flex;gap:6px;align-items:center}
+.row input[type=number]{width:90px;font-size:16px;font-family:inherit;padding:8px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.row input[type=checkbox]{width:20px;height:20px}
+</style>
+<section class="box">
+  <h2>話した内容</h2>
+  <textarea id="tx" placeholder="ここに話した英語が出てきます。聞き間違いは手で直せます（単語数とWPMも自動で直ります）。"></textarea>
+  <p class="live" id="pt"></p>
+</section>
+
+<style>
+.res{margin-top:28px;border:2px solid var(--ink);border-radius:16px;padding:18px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--pan);border-radius:10px;padding:14px;margin:12px 0 0;font:15px/1.7 "Noto Sans JP",system-ui,sans-serif}
+#cp{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:700}
+.ok{font-size:14px;color:var(--mut)}
+</style>
+<section class="res">
+  <h2>コピー用の結果</h2>
+  <div class="row">
+    <label><input type="checkbox" id="inc" checked> 話した内容も入れる</label>
+  </div>
+  <pre id="out"></pre>
+  <div class="row">
+    <button id="cp" type="button">結果をコピー</button>
+    <button id="sv" type="button">履歴に保存</button>
+    <span class="ok" id="ok"></span>
+  </div>
+</section>
+
+<style>
+.hist{margin-top:32px}
+.hist ul{list-style:none;padding:0;margin:0}
+.hist li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0}
+.hist li span{font-variant-numeric:tabular-nums}
+.hist li .w{font-weight:700}
+.hist .btns{display:flex;gap:8px}
+.hist button{min-height:40px;padding:0 12px;font-size:14px}
+.empty{color:var(--mut);font-size:15px}
+</style>
+<section class="hist">
+  <h2>履歴（このブラウザだけに保存）</h2>
+  <ul id="hl"></ul>
+  <div class="row"><button id="ca" type="button" hidden>履歴をまとめてコピー</button></div>
+</section>
+
+</div>
+
+<canvas id="fx"></canvas>
+<script>
+{
+const $=id=>document.getElementById(id);
+const bd=$('bd'),go=$('go'),rs=$('rs'),tm=$('tm'),wp=$('wp'),wc=$('wc'),st=$('st'),tx=$('tx'),pt=$('pt'),out=$('out'),inc=$('inc'),cp=$('cp'),sv=$('sv'),ok=$('ok'),hl=$('hl'),ca=$('ca');
+let d=null,t0=0,acc=0,tick=null,listening=false,partial='',when=null;
+
+const fmt=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const fmtJ=s=>{s=Math.round(s);const m=Math.floor(s/60),r=s%60;return m?m+'分'+r+'秒':r+'秒'};
+const words=t=>(t.match(/[A-Za-z0-9À-ɏ'’-]+/g)||[]).filter(w=>/[A-Za-z0-9À-ɏ]/.test(w)).length;
+const nowStr=()=>{const n=new Date(),p=x=>String(x).padStart(2,'0');return n.getFullYear()+'/'+p(n.getMonth()+1)+'/'+p(n.getDate())+' '+p(n.getHours())+':'+p(n.getMinutes())};
+const elapsed=()=>acc+(listening&&t0?(performance.now()-t0)/1000:0);
+
+function update(){
+  const s=elapsed();
+  const n=words(tx.value+(partial?' '+partial:''));
+  const w=s>=1?Math.round(n/(s/60)):0;
+  tm.textContent=fmt(s);wc.textContent=n;wp.textContent=w;
+  const lv=level(w,s,n);bd.hidden=!lv;if(lv){bd.textContent=lv.t;bd.className='badge '+lv.c}
+  const lines=['日付：'+(when||nowStr()),'時間：'+fmtJ(s),'単語数：'+n+'語','WPM：'+w];
+  if(inc.checked&&tx.value.trim())lines.push('','話した内容：',tx.value.trim());
+  out.textContent=lines.join('\n');
+  return {s,n,w};
+}
+function level(w,s,n){
+  if(!n||s<1)return null;
+  if(w>=136)return {t:'すごい！C1〜ネイティブに近いペース',c:'big',k:2};
+  if(w>=100)return {t:'Yay! B2くらいのペース',c:'yay',k:1};
+  if(w>=76)return {t:'いい調子！',c:'',k:0};
+  return {t:'継続は力なり❤️‍🔥',c:'',k:0};
+}
+function celebrate(){
+  const r=update(),lv=level(r.w,r.s,r.n);if(!lv)return;
+  bd.classList.remove('pop');void bd.offsetWidth;bd.classList.add('pop');
+  if(!lv.k||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const c=$('fx'),x=c.getContext('2d'),W=c.width=innerWidth,H=c.height=innerHeight;
+  const cols=['#2f7d4a','#5fae5a','#9ad27f','#cfe8a8','#1f4a32','#e7c64a'];
+  const ps=Array.from({length:lv.k===2?160:70},()=>({x:Math.random()*W,y:-20-Math.random()*H*.5,vx:(Math.random()-.5)*2,vy:2+Math.random()*3,r:Math.random()*6,s:6+Math.random()*8,c:cols[Math.random()*cols.length|0],a:Math.random()*6}));
+  let f=0;cancelAnimationFrame(window.__fx);
+  (function loop(){x.clearRect(0,0,W,H);for(const p of ps){p.x+=p.vx+Math.sin((f+p.a*20)/20);p.y+=p.vy;p.a+=.05;x.save();x.translate(p.x,p.y);x.rotate(p.a);x.fillStyle=p.c;x.beginPath();x.ellipse(0,0,p.s,p.s/2.4,0,0,7);x.fill();x.restore()}
+    if(++f<200)window.__fx=requestAnimationFrame(loop);else x.clearRect(0,0,W,H)})();
+}
+function setStat(m,err){st.textContent=m;st.classList.toggle('err',!!err)}
+function drawBtn(){
+  go.classList.toggle('on',listening);
+  go.setAttribute('aria-label',listening?'ストップ':'録音スタート');
+  go.innerHTML=listening?'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  $('gl').textContent=listening?'もう一度押すとストップ':'マイクを押してスタート';
+}
+
+// speech recognition (Chrome / Edge)
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,want=false,errMsg='';
+if(!SR){go.disabled=true;setStat('このブラウザでは音声入力が使えません。パソコンのChromeかEdgeで開いてください。',true)}
+function freeze(){if(listening){acc+=(performance.now()-t0)/1000;listening=false}clearInterval(tick)}
+function finish(){
+  freeze();partial='';pt.textContent='';drawBtn();update();
+  if(errMsg){setStat(errMsg,true);errMsg=''}else{setStat('止めました。結果は下にあります。');celebrate()}
+}
+function startRec(){
+  const r=new SR();rec=r;
+  r.lang='en-US';r.continuous=true;r.interimResults=true;
+  r.onstart=()=>{if(rec!==r||listening)return;listening=true;t0=performance.now();if(!when)when=nowStr();clearInterval(tick);tick=setInterval(update,200);setStat('聞き取り中…');drawBtn()};
+  r.onresult=e=>{
+    if(rec!==r)return;
+    let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const x=e.results[i];
+      if(x.isFinal){const t=x[0].transcript.trim();if(t)tx.value+=(tx.value&&!/\s$/.test(tx.value)?' ':'')+t}
+      else interim+=x[0].transcript;
+    }
+    partial=interim.trim();pt.textContent=partial;update();
+  };
+  r.onerror=e=>{
+    if(rec!==r)return;
+    const m={'not-allowed':'マイクが許可されていません。アドレスバーの左にあるマークを押して、マイクを「許可」にしてください。','service-not-allowed':'このブラウザでは音声入力が使えません。パソコンのChromeかEdgeで開いてください。','audio-capture':'マイクが見つかりません。マイクがつながっているか確認してください。','network':'インターネットにつながっていないようです。接続を確認してください。'}[e.error];
+    if(m){want=false;errMsg=m}
+  };
+  r.onend=()=>{
+    if(rec!==r)return;
+    if(want){try{r.start();return}catch(_){}}
+    rec=null;finish();
+  };
+  r.start();
+}
+go.addEventListener('click',()=>{
+  if(!SR)return;
+  if(want||listening){want=false;freeze();drawBtn();setStat('止めています…');if(rec){try{rec.stop()}catch(_){rec=null;finish()}}else finish();return}
+  want=true;errMsg='';setStat('マイクを準備中…');
+  try{startRec()}catch(_){want=false;setStat('うまく始まりませんでした。もう一度押してください。',true)}
+});
+rs.addEventListener('click',()=>{
+  want=false;const r=rec;rec=null;if(r){try{r.abort()}catch(_){}}
+  acc=0;t0=0;listening=false;partial='';when=null;tx.value='';pt.textContent='';ok.textContent='';
+  clearInterval(tick);drawBtn();update();setStat('リセットしました。');
+});
+tx.addEventListener('input',update);
+inc.addEventListener('change',update);
+
+async function copy(text){
+  try{await navigator.clipboard.writeText(text);return true}
+  catch(e){const r=document.createRange();r.selectNodeContents(out);const s=getSelection();s.removeAllRanges();s.addRange(r);return false}
+}
+cp.addEventListener('click',async()=>{
+  update();
+  ok.textContent=(await copy(out.textContent))?'コピーしました':'選択しました。Ctrl+C（MacはCommand+C）でコピーしてください';
+});
+
+// history
+const KEY='wpm-history-v1';
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []}};
+const save=a=>{try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}};
+function drawHist(){
+  const a=load();
+  hl.textContent='';
+  if(!a.length){const li=document.createElement('li');li.className='empty';li.textContent='まだ保存した結果はありません。';hl.appendChild(li);ca.hidden=true;return}
+  ca.hidden=false;
+  a.forEach((h,i)=>{
+    const li=document.createElement('li');
+    const info=document.createElement('span');info.textContent=h.date+'　'+fmtJ(h.s)+'　'+h.n+'語　';
+    const w=document.createElement('span');w.className='w';w.textContent='WPM '+h.w;info.appendChild(w);
+    const b=document.createElement('div');b.className='btns';
+    const c=document.createElement('button');c.type='button';c.textContent='コピー';
+    c.addEventListener('click',async()=>{const ok2=await copy(h.text);c.textContent=ok2?'コピー済み':'失敗';setTimeout(()=>c.textContent='コピー',1500)});
+    const x=document.createElement('button');x.type='button';x.textContent='削除';
+    x.addEventListener('click',()=>{const a2=load();a2.splice(i,1);save(a2);drawHist()});
+    b.append(c,x);li.append(info,b);hl.appendChild(li);
+  });
+}
+sv.addEventListener('click',()=>{
+  const r=update();
+  if(!r.n||r.s<1){ok.textContent='話した内容か時間がまだありません';return}
+  const a=load();a.unshift({date:when||nowStr(),s:r.s,n:r.n,w:r.w,text:out.textContent});save(a.slice(0,50));drawHist();ok.textContent='履歴に保存しました';
+});
+ca.addEventListener('click',async()=>{
+  const t=load().map(h=>h.date+'　'+fmtJ(h.s)+'　'+h.n+'語　WPM：'+h.w).join('\n');
+  ca.textContent=(await copy(t))?'コピーしました':'コピーできませんでした';setTimeout(()=>ca.textContent='履歴をまとめてコピー',1500);
+});
+
+drawBtn();update();drawHist();
+}
+</script>
+</body>
+</html>
