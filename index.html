@@ -30,7 +30,7 @@ button:disabled{opacity:.4;cursor:default}
 <div class="wrap">
 
 <style>
-.meter{border:2px solid var(--deep);border-radius:20px;padding:clamp(22px,4vw,36px) clamp(14px,3vw,32px);text-align:center}
+.meter{position:relative;overflow:hidden;border:2px solid var(--deep);border-radius:20px;padding:clamp(22px,4vw,36px) clamp(14px,3vw,32px);text-align:center}
 #go{width:96px;height:96px;border-radius:50%;padding:0;border:0;background:var(--deep);color:#fff;display:inline-grid;place-items:center;box-shadow:0 6px 18px light-dark(#1f4a3240,#0006);transition:transform .15s}
 #go:hover{transform:scale(1.05)}
 #go svg{width:40px;height:40px}
@@ -44,6 +44,7 @@ button:disabled{opacity:.4;cursor:default}
 .pill.wpm{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
 .pill.wpm .lab{color:var(--accInk)}
 .badge{display:inline-block;margin-top:18px;max-width:100%;font-weight:700;font-size:clamp(17px,3vw,22px);padding:8px 18px;border-radius:999px;background:var(--bg);border:2px solid var(--line)}
+.badge[hidden]{display:none}
 .badge.yay{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
 .badge.big{background:var(--deep);color:#fff;border-color:var(--deep);font-size:clamp(19px,3.4vw,26px)}
 .badge.pop{animation:pop .6s ease}
@@ -51,6 +52,8 @@ button:disabled{opacity:.4;cursor:default}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
 .stat{font-size:14px;color:var(--mut);min-height:1.6em;margin-top:10px}
 .stat.err{color:var(--rec)}
+.emo{position:absolute;bottom:30%;font-size:clamp(28px,5vw,40px);pointer-events:none;animation:hop 2.4s ease-out forwards;z-index:2}
+@keyframes hop{0%{transform:translateY(20px) scale(.3);opacity:0}12%{transform:translateY(-30px) scale(1.15);opacity:1}24%{transform:translateY(-8px) scale(.95)}36%{transform:translateY(-44px) scale(1.05)}48%{transform:translateY(-22px) scale(1)}80%{opacity:1}100%{transform:translateY(-120px) scale(.9);opacity:0}}
 #rs{margin-top:14px;min-height:36px;font-size:14px;padding:0 14px;border-color:var(--line);color:var(--mut)}
 </style>
 <h1>スピーキングWPM計測</h1>
@@ -139,7 +142,7 @@ function update(){
   const n=words(tx.value+(partial?' '+partial:''));
   const w=s>=1?Math.round(n/(s/60)):0;
   tm.textContent=fmt(s);wc.textContent=n;wp.textContent=w;
-  const lv=level(w,s,n);bd.hidden=!lv;if(lv){bd.textContent=lv.t;bd.className='badge '+lv.c}
+  const lv=listening?null:level(w,s,n);bd.hidden=!lv;if(lv){bd.textContent=lv.t;bd.className='badge '+lv.c}
   const lines=['日付：'+(when||nowStr()),'時間：'+fmtJ(s),'単語数：'+n+'語','WPM：'+w];
   if(inc.checked&&tx.value.trim())lines.push('','話した内容：',tx.value.trim());
   out.textContent=lines.join('\n');
@@ -163,6 +166,16 @@ function celebrate(){
   (function loop(){x.clearRect(0,0,W,H);for(const p of ps){p.x+=p.vx+Math.sin((f+p.a*20)/20);p.y+=p.vy;p.a+=.05;x.save();x.translate(p.x,p.y);x.rotate(p.a);x.fillStyle=p.c;x.beginPath();x.ellipse(0,0,p.s,p.s/2.4,0,0,7);x.fill();x.restore()}
     if(++f<200)window.__fx=requestAnimationFrame(loop);else x.clearRect(0,0,W,H)})();
 }
+const EMO=['👍','👌','🌈','🔥','❤️','🧡','💛','💚','💙','💜','🩷','💖','🍀','✨','⭐','🌟','👏','💪','🎉','😊','🙌','💯'];
+let emoTick=null,lastN=0;
+function popEmoji(){
+  const n=words(tx.value+(partial?' '+partial:''));
+  if(n<=lastN)return;lastN=n;
+  const m=document.querySelector('.meter'),e=document.createElement('span');
+  e.className='emo';e.textContent=EMO[Math.random()*EMO.length|0];
+  const side=Math.random()<.5;e.style.left=(side?4+Math.random()*22:74+Math.random()*20)+'%';
+  m.appendChild(e);setTimeout(()=>e.remove(),2500);
+}
 function setStat(m,err){st.textContent=m;st.classList.toggle('err',!!err)}
 function drawBtn(){
   go.classList.toggle('on',listening);
@@ -175,7 +188,7 @@ function drawBtn(){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,want=false,errMsg='';
 if(!SR){go.disabled=true;setStat('このブラウザでは音声入力が使えません。パソコンのChromeかEdgeで開いてください。',true)}
-function freeze(){if(listening){acc+=(performance.now()-t0)/1000;listening=false}clearInterval(tick)}
+function freeze(){if(listening){acc+=(performance.now()-t0)/1000;listening=false}clearInterval(tick);clearInterval(emoTick)}
 function finish(){
   freeze();partial='';pt.textContent='';drawBtn();update();
   if(errMsg){setStat(errMsg,true);errMsg=''}else{setStat('止めました。結果は下にあります。');celebrate()}
@@ -183,7 +196,7 @@ function finish(){
 function startRec(){
   const r=new SR();rec=r;
   r.lang='en-US';r.continuous=true;r.interimResults=true;
-  r.onstart=()=>{if(rec!==r||listening)return;listening=true;t0=performance.now();if(!when)when=nowStr();clearInterval(tick);tick=setInterval(update,200);setStat('聞き取り中…');drawBtn()};
+  r.onstart=()=>{if(rec!==r||listening)return;listening=true;t0=performance.now();if(!when)when=nowStr();clearInterval(tick);tick=setInterval(update,200);clearInterval(emoTick);lastN=words(tx.value);emoTick=setInterval(popEmoji,1800);setStat('聞き取り中…');drawBtn()};
   r.onresult=e=>{
     if(rec!==r)return;
     let interim='';
@@ -215,7 +228,7 @@ go.addEventListener('click',()=>{
 rs.addEventListener('click',()=>{
   want=false;const r=rec;rec=null;if(r){try{r.abort()}catch(_){}}
   acc=0;t0=0;listening=false;partial='';when=null;tx.value='';pt.textContent='';ok.textContent='';
-  clearInterval(tick);drawBtn();update();setStat('リセットしました。');
+  clearInterval(tick);clearInterval(emoTick);drawBtn();update();setStat('リセットしました。');
 });
 tx.addEventListener('input',update);
 inc.addEventListener('change',update);
