@@ -113,12 +113,11 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--pan);border-radi
 #sb{background:var(--deep);color:#fff;border-color:var(--deep);font-weight:700}
 </style>
 <section class="sub2">
-  <h2>録音を先生に提出する</h2>
+  <h2>録音を提出する</h2>
   <p class="hint" id="rh">マイクを押して話すと、同時に録音もされます。</p>
   <audio id="au" controls hidden></audio>
-  <div class="row"><label>お名前　<input type="text" id="nm" placeholder="例：さやか" autocomplete="name"></label></div>
   <div class="row">
-    <button id="sb" type="button" disabled>先生に提出する</button>
+    <button id="sb" type="button" disabled>提出する</button>
     <button id="dl" type="button" disabled>録音を保存</button>
     <span class="ok" id="so"></span>
   </div>
@@ -151,10 +150,8 @@ let d=null,t0=0,acc=0,tick=null,listening=false,partial='',when=null;
 // ===== 録音と提出 =====
 // 提出先：Google Apps Script の「ウェブアプリのURL」をここに貼る（空のままだと提出ボタンは使えません）
 const SUBMIT_URL='https://script.google.com/macros/s/AKfycbzQZaOYHQndvUfBjT_RU6NRk5wWnMC8pd7zNZuyA031fiQaxxsb2AbL9a5SxRxxodcO/exec';
-const au=$('au'),nm=$('nm'),sb=$('sb'),dl=$('dl'),so=$('so'),rh=$('rh');
+const au=$('au'),sb=$('sb'),dl=$('dl'),so=$('so'),rh=$('rh');
 let ms=null,mr=null,chunks=[],blob=null,blobUrl=null,mime='';
-try{nm.value=localStorage.getItem('wpm-name')||''}catch(e){}
-nm.addEventListener('input',()=>{try{localStorage.setItem('wpm-name',nm.value)}catch(e){}});
 const extOf=m=>/mp4/.test(m)?'m4a':/ogg/.test(m)?'ogg':'webm';
 function pickMime(){for(const m of ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus']){if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m}return ''}
 function clearAudio(){
@@ -182,13 +179,12 @@ function stopAudio(){if(mr&&mr.state==='recording'){try{mr.stop()}catch(_){}}}
 dl.addEventListener('click',()=>{if(!blob)return;const a=document.createElement('a');a.href=blobUrl;a.download='speaking_'+(when||nowStr()).replace(/[\/: ]/g,'-')+'.'+extOf(mime);document.body.appendChild(a);a.click();a.remove()});
 sb.addEventListener('click',async()=>{
   if(!blob||!SUBMIT_URL)return;
-  if(!nm.value.trim()){so.textContent='お名前を入れてください';nm.focus();return}
   if(blob.size>25*1024*1024){so.textContent='録音が大きすぎます（約10分以内にしてください）';return}
   sb.disabled=true;so.textContent='送信中…';update();
   try{
     const b64=await new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=rej;f.readAsDataURL(blob)});
-    await fetch(SUBMIT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({name:nm.value.trim(),date:when||nowStr(),result:out.textContent,mime:mime||'audio/webm',ext:extOf(mime),audio:b64})});
-    so.textContent='提出しました ✨（届いたかは先生側で確認できます）';
+    await fetch(SUBMIT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({name:'録音',date:when||nowStr(),result:out.textContent,mime:mime||'audio/webm',ext:extOf(mime),audio:b64})});
+    so.textContent='提出しました ✨';
   }catch(_){so.textContent='送信できませんでした。「録音を保存」で保存して、別の方法で送ってください。';sb.disabled=false}
 });
 
