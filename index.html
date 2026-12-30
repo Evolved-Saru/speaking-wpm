@@ -107,6 +107,24 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--pan);border-radi
 </section>
 
 <style>
+.sub2{border:2px solid var(--deep);border-radius:16px;padding:18px;margin-top:28px}
+.sub2 audio{width:100%;margin-top:10px}
+.sub2 input[type=text]{width:100%;max-width:320px;font-size:16px;font-family:inherit;padding:10px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+#sb{background:var(--deep);color:#fff;border-color:var(--deep);font-weight:700}
+</style>
+<section class="sub2">
+  <h2>録音を先生に提出する</h2>
+  <p class="hint" id="rh">マイクを押して話すと、同時に録音もされます。</p>
+  <audio id="au" controls hidden></audio>
+  <div class="row"><label>お名前　<input type="text" id="nm" placeholder="例：さやか" autocomplete="name"></label></div>
+  <div class="row">
+    <button id="sb" type="button" disabled>先生に提出する</button>
+    <button id="dl" type="button" disabled>録音を保存</button>
+    <span class="ok" id="so"></span>
+  </div>
+</section>
+
+<style>
 .hist{margin-top:32px}
 .hist ul{list-style:none;padding:0;margin:0}
 .hist li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0}
@@ -130,6 +148,50 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--pan);border-radi
 const $=id=>document.getElementById(id);
 const bd=$('bd'),go=$('go'),rs=$('rs'),tm=$('tm'),wp=$('wp'),wc=$('wc'),st=$('st'),tx=$('tx'),pt=$('pt'),out=$('out'),inc=$('inc'),cp=$('cp'),sv=$('sv'),ok=$('ok'),hl=$('hl'),ca=$('ca');
 let d=null,t0=0,acc=0,tick=null,listening=false,partial='',when=null;
+// ===== 録音と提出 =====
+// 提出先：Google Apps Script の「ウェブアプリのURL」をここに貼る（空のままだと提出ボタンは使えません）
+const SUBMIT_URL='https://script.google.com/macros/s/AKfycbzQZaOYHQndvUfBjT_RU6NRk5wWnMC8pd7zNZuyA031fiQaxxsb2AbL9a5SxRxxodcO/exec';
+const au=$('au'),nm=$('nm'),sb=$('sb'),dl=$('dl'),so=$('so'),rh=$('rh');
+let ms=null,mr=null,chunks=[],blob=null,blobUrl=null,mime='';
+try{nm.value=localStorage.getItem('wpm-name')||''}catch(e){}
+nm.addEventListener('input',()=>{try{localStorage.setItem('wpm-name',nm.value)}catch(e){}});
+const extOf=m=>/mp4/.test(m)?'m4a':/ogg/.test(m)?'ogg':'webm';
+function pickMime(){for(const m of ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus']){if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m}return ''}
+function clearAudio(){
+  if(mr&&mr.state!=='inactive'){mr.onstop=null;try{mr.stop()}catch(_){}}
+  if(ms){ms.getTracks().forEach(t=>t.stop());ms=null}
+  mr=null;chunks=[];blob=null;if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
+  au.hidden=true;au.removeAttribute('src');sb.disabled=true;dl.disabled=true;so.textContent='';
+}
+async function startAudio(){
+  clearAudio();
+  if(!window.MediaRecorder||!navigator.mediaDevices){rh.textContent='このブラウザでは録音が使えません（WPM計測は使えます）。';return}
+  try{
+    ms=await navigator.mediaDevices.getUserMedia({audio:true});
+    mime=pickMime();mr=mime?new MediaRecorder(ms,{mimeType:mime}):new MediaRecorder(ms);mime=mr.mimeType||mime;
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    mr.onstop=()=>{
+      blob=new Blob(chunks,{type:mime||'audio/webm'});
+      if(ms){ms.getTracks().forEach(t=>t.stop());ms=null}
+      if(blob.size){blobUrl=URL.createObjectURL(blob);au.src=blobUrl;au.hidden=false;dl.disabled=false;sb.disabled=!SUBMIT_URL;rh.textContent=SUBMIT_URL?'録音できました。聞いて確認して、よければ提出してください。':'録音できました。提出先が未設定のため、「録音を保存」だけ使えます。'}
+    };
+    mr.start();rh.textContent='録音中…';
+  }catch(_){rh.textContent='録音を始められませんでした（マイクの許可を確認してください）。WPM計測は使えます。'}
+}
+function stopAudio(){if(mr&&mr.state==='recording'){try{mr.stop()}catch(_){}}}
+dl.addEventListener('click',()=>{if(!blob)return;const a=document.createElement('a');a.href=blobUrl;a.download='speaking_'+(when||nowStr()).replace(/[\/: ]/g,'-')+'.'+extOf(mime);document.body.appendChild(a);a.click();a.remove()});
+sb.addEventListener('click',async()=>{
+  if(!blob||!SUBMIT_URL)return;
+  if(!nm.value.trim()){so.textContent='お名前を入れてください';nm.focus();return}
+  if(blob.size>25*1024*1024){so.textContent='録音が大きすぎます（約10分以内にしてください）';return}
+  sb.disabled=true;so.textContent='送信中…';update();
+  try{
+    const b64=await new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(',')[1]);f.onerror=rej;f.readAsDataURL(blob)});
+    await fetch(SUBMIT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({name:nm.value.trim(),date:when||nowStr(),result:out.textContent,mime:mime||'audio/webm',ext:extOf(mime),audio:b64})});
+    so.textContent='提出しました ✨（届いたかは先生側で確認できます）';
+  }catch(_){so.textContent='送信できませんでした。「録音を保存」で保存して、別の方法で送ってください。';sb.disabled=false}
+});
+
 
 const fmt=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const fmtJ=s=>{s=Math.round(s);const m=Math.floor(s/60),r=s%60;return m?m+'分'+r+'秒':r+'秒'};
@@ -190,7 +252,7 @@ let rec=null,want=false,errMsg='';
 if(!SR){go.disabled=true;setStat('このブラウザでは音声入力が使えません。パソコンのChromeかEdgeで開いてください。',true)}
 function freeze(){if(listening){acc+=(performance.now()-t0)/1000;listening=false}clearInterval(tick);clearInterval(emoTick)}
 function finish(){
-  freeze();partial='';pt.textContent='';drawBtn();update();
+  stopAudio();freeze();partial='';pt.textContent='';drawBtn();update();
   if(errMsg){setStat(errMsg,true);errMsg=''}else{setStat('止めました。結果は下にあります。');celebrate()}
 }
 function startRec(){
@@ -222,12 +284,12 @@ function startRec(){
 go.addEventListener('click',()=>{
   if(!SR)return;
   if(want||listening){want=false;freeze();drawBtn();setStat('止めています…');if(rec){try{rec.stop()}catch(_){rec=null;finish()}}else finish();return}
-  want=true;errMsg='';setStat('マイクを準備中…');
+  want=true;errMsg='';setStat('マイクを準備中…');startAudio();
   try{startRec()}catch(_){want=false;setStat('うまく始まりませんでした。もう一度押してください。',true)}
 });
 rs.addEventListener('click',()=>{
   want=false;const r=rec;rec=null;if(r){try{r.abort()}catch(_){}}
-  acc=0;t0=0;listening=false;partial='';when=null;tx.value='';pt.textContent='';ok.textContent='';
+  clearAudio();rh.textContent='マイクを押して話すと、同時に録音もされます。';acc=0;t0=0;listening=false;partial='';when=null;tx.value='';pt.textContent='';ok.textContent='';
   clearInterval(tick);clearInterval(emoTick);drawBtn();update();setStat('リセットしました。');
 });
 tx.addEventListener('input',update);
